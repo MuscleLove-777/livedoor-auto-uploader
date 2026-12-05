@@ -69,42 +69,17 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add uploaded.json
-          git diff --staged --quiet || git commit -m "Update uploaded.json [skip ci]"
-          git push
+          git diff --staged --quiet && exit 0
+          git commit -m "Update uploaded.json [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin master && git push && exit 0
+            echo "push retry $i failed; waiting..." && sleep 5
+          done
+          echo "::warning::uploaded.json push failed after retries"
 
-      - name: LINE notify on failure
-        if: steps.attempt1.outcome == 'failure' && (steps.attempt2.outcome == 'failure' || steps.attempt2.outcome == 'skipped') && (steps.attempt3.outcome == 'failure' || steps.attempt3.outcome == 'skipped')
-        env:
-          LINE_CHANNEL_TOKEN: ${{ secrets.LINE_CHANNEL_TOKEN }}
-          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+      # 通知は出さない（2026-11-17 本人方針「画面通知ゼロ」）。失敗はジョブの失敗として記録に残す。
+      - name: Fail when every attempt failed
+        if: always() && steps.attempt1.outcome != 'success' && steps.attempt2.outcome != 'success' && steps.attempt3.outcome != 'success'
         run: |
-          curl -s -X POST https://api.line.me/v2/bot/message/push \
-            -H "Content-Type: application/json" \
-            -H "Authorization: Bearer ${LINE_CHANNEL_TOKEN}" \
-            -d "{
-              \"to\": \"${LINE_USER_ID}\",
-              \"messages\": [{
-                \"type\": \"text\",
-                \"text\": \"⚠️ ライブドアブログ自動投稿が3回リトライしても失敗しました\\n\\n時刻: $(TZ=Asia/Tokyo date +%Y-%m-%d\ %H:%M\ JST)\\nログ: https://github.com/MuscleLove-777/livedoor-auto-uploader/actions/runs/${{ github.run_id }}\"
-              }]
-            }"
-
-      - name: LINE notify on success
-        if: steps.attempt1.outcome == 'success' || steps.attempt2.outcome == 'success' || steps.attempt3.outcome == 'success'
-        env:
-          LINE_CHANNEL_TOKEN: ${{ secrets.LINE_CHANNEL_TOKEN }}
-          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
-        run: |
-          RETRY_INFO=""
-          if [ "${{ steps.attempt2.outcome }}" = "success" ]; then RETRY_INFO="（2回目で成功）"; fi
-          if [ "${{ steps.attempt3.outcome }}" = "success" ]; then RETRY_INFO="（3回目で成功）"; fi
-          curl -s -X POST https://api.line.me/v2/bot/message/push \
-            -H "Content-Type: application/json" \
-            -H "Authorization: Bearer ${LINE_CHANNEL_TOKEN}" \
-            -d "{
-              \"to\": \"${LINE_USER_ID}\",
-              \"messages\": [{
-                \"type\": \"text\",
-                \"text\": \"✅ ライブドアブログ自動投稿 成功${RETRY_INFO}\\n時刻: $(TZ=Asia/Tokyo date +%Y-%m-%d\ %H:%M\ JST)\"
-              }]
-            }"
+          echo "::error::All Livedoor upload attempts failed"
+          exit 1

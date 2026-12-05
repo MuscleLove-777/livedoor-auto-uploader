@@ -5,6 +5,7 @@ Google Driveからダウンロード → ランダム1ファイルを選択 → 
 AtomPub API（旧版）を使用
 """
 import sys, json, os, random, time, hashlib, base64, datetime, re
+from promotion_policy import normalize_html_promotion
 from xml.etree import ElementTree as ET
 from xml.sax import saxutils
 
@@ -970,7 +971,7 @@ X（旧Twitter）@MuscleGirlLove7 でほぼ毎日更新中！
 <p style="color: #888; font-size: 0.85em;">{hashtag_html}</p>'''
 
     html = html.rstrip() + build_affiliate_block() + build_backlink_block()
-    return html, category
+    return normalize_html_promotion(html), category
 
 
 def post_article(title, body_html, category=None):
@@ -979,6 +980,7 @@ def post_article(title, body_html, category=None):
     カテゴリは複数指定できるが、API側が複数を受けない場合に投稿ごと失敗させたくないので、
     「全カテゴリ → 先頭1件のみ → カテゴリ無し」の順で自動的に落として再試行する。
     """
+    body_html = normalize_html_promotion(body_html)
     endpoint = ATOM_BASE.format(blog_name=BLOG_NAME) + '/article'
     headers = get_headers(LIVEDOOR_USER_ID, LIVEDOOR_API_KEY)
 
